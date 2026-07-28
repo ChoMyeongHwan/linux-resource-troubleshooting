@@ -94,10 +94,20 @@ find_pid() {
     echo "$pid"
 }
 
-# [함수] log_not_running
-# 프로세스가 죽어있을 때 단순 "없음"만 남기지 않고,
-# 앱 로그파일의 마지막 [CRITICAL] 라인을 추적하여 사망 원인(OOM, Watchdog 등)을 함께 기록합니다.
+# -----------------------------------------------------------------------
+# [함수] log_not_running (중복 기록 방지 적용)
+# -----------------------------------------------------------------------
 log_not_running() {
+    # 1. 관제 로그 파일의 맨 마지막 줄을 읽어와 이미 NOT_RUNNING으로 남았는지 확인
+    local last_line
+    last_line=$(tail -n 1 "$LOG_FILE" 2>/dev/null || true)
+
+    # 2. 직전 로그가 이미 NOT_RUNNING 상태라면 중복 기록하지 않고 조용히 리턴
+    if echo "$last_line" | grep -q "STATUS:NOT_RUNNING"; then
+        return 0
+    fi
+
+    # 3. 최초 1회 사망 시에만 [CRITICAL] 사망 원인을 찾아 로그 파일에 1회 기록
     local last_critical
     last_critical=$(grep "\[CRITICAL\]" "$APP_LOG_FILE" 2>/dev/null | tail -n 1 \
         | awk -F'\[CRITICAL\] ' '{print $2}' | tr -d '\r')
@@ -108,7 +118,7 @@ log_not_running() {
         echo "[$NOW] PROCESS:${PROCESS_NAME} CPU:0.0% MEM:0.0% DISK:0G FIREWALL:unknown STATUS:NOT_RUNNING [REASON: PID_NOT_FOUND]" >> "$LOG_FILE"
     fi
 
-    # 프로세스가 종료되었으므로 데드락 상태 카운트 파일 초기화
+    # 데드락 상태 파일 정리
     rm -f "$DEADLOCK_STATE_FILE"
 }
 
