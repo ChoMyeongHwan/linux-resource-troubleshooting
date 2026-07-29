@@ -95,7 +95,7 @@ find_pid() {
 }
 
 # -----------------------------------------------------------------------
-# [함수] log_not_running (중복 기록 방지 적용)
+# [함수] log_not_running (APP_CPU:0.0% 추가로 포맷 규격 통일)
 # -----------------------------------------------------------------------
 log_not_running() {
     # 1. 관제 로그 파일의 맨 마지막 줄을 읽어와 이미 NOT_RUNNING으로 남았는지 확인
@@ -112,10 +112,11 @@ log_not_running() {
     last_critical=$(grep "\[CRITICAL\]" "$APP_LOG_FILE" 2>/dev/null | tail -n 1 \
         | awk -F'\[CRITICAL\] ' '{print $2}' | tr -d '\r')
 
+    # APP_CPU:0.0% 를 추가하여 실행 중일 때의 관제 로그 규격과 동일하게 맞춤
     if [ -n "$last_critical" ]; then
-        echo "[$NOW] PROCESS:${PROCESS_NAME} CPU:0.0% MEM:0.0% DISK:0G FIREWALL:unknown STATUS:NOT_RUNNING [REASON: $last_critical]" >> "$LOG_FILE"
+        echo "[$NOW] PROCESS:${PROCESS_NAME} CPU:0.0% APP_CPU:0.0% MEM:0.0% DISK:0G FIREWALL:unknown STATUS:NOT_RUNNING [REASON: $last_critical]" >> "$LOG_FILE"
     else
-        echo "[$NOW] PROCESS:${PROCESS_NAME} CPU:0.0% MEM:0.0% DISK:0G FIREWALL:unknown STATUS:NOT_RUNNING [REASON: PID_NOT_FOUND]" >> "$LOG_FILE"
+        echo "[$NOW] PROCESS:${PROCESS_NAME} CPU:0.0% APP_CPU:0.0% MEM:0.0% DISK:0G FIREWALL:unknown STATUS:NOT_RUNNING [REASON: PID_NOT_FOUND]" >> "$LOG_FILE"
     fi
 
     # 데드락 상태 파일 정리
@@ -201,6 +202,11 @@ CPU_MAX_OCCUPY=$(sanitize_int "$CPU_MAX_OCCUPY" 50)
 CPU_USAGE=$(ps -p "$PID" -o %cpu= 2>/dev/null | tr -d ' ')
 CPU_USAGE="${CPU_USAGE:-0.0}" # 순간적 파싱 실패 시 기본값 0.0 보정
 
+# [추가] 앱 내부 CpuWorker 부하 수치 파싱 (agent_app.log)
+APP_CPU_LOAD=$(grep "\[CpuWorker\] Current Load:" "$APP_LOG_FILE" 2>/dev/null \
+    | tail -n 1 | awk -F'Current Load: ' '{print $2}' | tr -d '%\r ')
+APP_CPU_LOAD="${APP_CPU_LOAD:-0.0}"
+
 # 2) 물리 메모리 RES/RSS (KB -> MB 변환) 수집
 # rss= : Resident Set Size (top 명령어의 RES열과 동일한 OS 정식 물리 메모리 지표)
 PS_RSS_KB=$(ps -p "$PID" -o rss= 2>/dev/null | tr -d ' ')
@@ -270,11 +276,11 @@ THREAD_INFO=$(ps -L -p "$PID" -o lwp,stat,wchan:15 --sort=-pcpu --no-headers 2>/
 # =======================================================================
 
 # Bash 정수 비교(-gt)를 위해 소수점 잘라내기 정제 (${변수%.*})
-CPU_INT=$(sanitize_int "${CPU_USAGE%.*}" 0)
+APP_CPU_INT=$(sanitize_int "${APP_CPU_LOAD%.*}" 0)
 MEM_INT=$(sanitize_int "${MEM_PCT%.*}" 0)
 
-# 임계치 초과 시 WARN_MSG 누적 버퍼에 경고 라벨 추가
-[ "$CPU_INT" -gt "$CPU_MAX_OCCUPY" ] && WARN_MSG="$WARN_MSG [WARNING: CPU High (${CPU_USAGE}% > ${CPU_MAX_OCCUPY}%)]"
+# 앱 내부 CPU 부하(APP_CPU_LOAD)가 임계값을 넘으면 경고 메시지 누적
+[ "$APP_CPU_INT" -gt "$CPU_MAX_OCCUPY" ] && WARN_MSG="$WARN_MSG [WARNING: APP_CPU High (${APP_CPU_LOAD}% > ${CPU_MAX_OCCUPY}%)]"
 [ "$MEM_INT" -gt 80 ] && WARN_MSG="$WARN_MSG [WARNING: MEM High (${MEM_PCT}% > 80%)]"
 [ "$DISK_USED_PCT" -gt 80 ] && WARN_MSG="$WARN_MSG [WARNING: DISK High (${DISK_USED_PCT}% > 80%)]"
 
@@ -284,7 +290,7 @@ MEM_INT=$(sanitize_int "${MEM_PCT%.*}" 0)
 # =======================================================================
 
 # 미션 규격 한 줄 요약 포맷 생성
-SUMMARY_LINE="[$NOW] PROCESS:${PROCESS_NAME} CPU:${CPU_USAGE}% MEM:${MEM_PCT}% DISK:${DISK_AVAIL} FIREWALL:${FW_STATUS}"
+SUMMARY_LINE="[$NOW] PROCESS:${PROCESS_NAME} CPU:${CPU_USAGE}% APP_CPU:${APP_CPU_LOAD}% MEM:${MEM_PCT}% DISK:${DISK_AVAIL} FIREWALL:${FW_STATUS}"
 
 # append(>>) 리다이렉션으로 monitor.log 파일 맨 뒤에 한 줄 적재
 if [ "$IS_DEADLOCK" -eq 1 ]; then
@@ -304,7 +310,7 @@ echo "Checking process '$PROCESS_NAME'... [OK] (PID: $PID)"
 echo "Checking port $PORT... $( [ -z "$PORT_WARN" ] && echo "[OK]" || echo "[FAIL]" )"
 echo "Checking firewall(UFW)... [$FW_STATUS]"
 echo "[RESOURCE MONITORING] (Pure OS RSS 관제)"
-echo "Target Process CPU Usage : ${CPU_USAGE}% (Limit: ${CPU_MAX_OCCUPY}%)"
+echo "Target Process CPU Usage : OS: ${CPU_USAGE}% / App: ${APP_CPU_LOAD}% (Limit: ${CPU_MAX_OCCUPY}%)"
 echo "Target Process MEM Usage : ${MEM_PCT}% (OS_RSS: ${PS_RSS_MB}MB / Limit: ${MEMORY_LIMIT}MB)"
 echo "DISK Free                : ${DISK_AVAIL} (Used: ${DISK_USED_PCT}%)"
 echo "Active Threads           : ${THREAD_INFO:-None}"
