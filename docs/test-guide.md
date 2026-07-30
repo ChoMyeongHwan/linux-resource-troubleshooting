@@ -65,7 +65,7 @@ sudo truncate -s 0 /var/log/agent-app/monitor.log
 
 ```bash
 cd /home/agent-admin/agent-app/bin
-MEMORY_LIMIT=200 CPU_MAX_OCCUPY=10 MULTI_THREAD_ENABEL=false ./agent-leak-app
+MEMORY_LIMIT=200 CPU_MAX_OCCUPY=10 MULTI_THREAD_ENABLE=false ./agent-leak-app
 
 ```
 
