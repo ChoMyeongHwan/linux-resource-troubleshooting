@@ -255,8 +255,11 @@ check_deadlock() {
     # 최신 상태 기록
     echo "${PID}:${prev_count}" > "$DEADLOCK_STATE_FILE"
 
-    if [ "$prev_count" -ge "$DEADLOCK_THRESHOLD" ]; then
-        is_dead=1
+    # 최초 감지 시 1, 지속 상태 시 2, 정상 상태 시 0 반환
+    if [ "$prev_count" -eq "$DEADLOCK_THRESHOLD" ]; then
+        is_dead=1  # 최초 감지 시점 (1회만 로그에 CRITICAL 표기용)
+    elif [ "$prev_count" -gt "$DEADLOCK_THRESHOLD" ]; then
+        is_dead=2  # 데드락 지속 상태 (화면 출력용)
     fi
     echo "$is_dead"
 }
@@ -293,6 +296,7 @@ MEM_INT=$(sanitize_int "${MEM_PCT%.*}" 0)
 SUMMARY_LINE="[$NOW] PROCESS:${PROCESS_NAME} CPU:${CPU_USAGE}% APP_CPU:${APP_CPU_LOAD}% MEM:${MEM_PCT}% DISK:${DISK_AVAIL} FIREWALL:${FW_STATUS}"
 
 # append(>>) 리다이렉션으로 monitor.log 파일 맨 뒤에 한 줄 적재
+# IS_DEADLOCK=1 (최초 1회 감지) 시에만 [CRITICAL] 라벨을 파일에 기재
 if [ "$IS_DEADLOCK" -eq 1 ]; then
     echo "$SUMMARY_LINE [THREADS: ${THREAD_INFO}]$WARN_MSG [CRITICAL: DEADLOCK DETECTED]" >> "$LOG_FILE"
 else
@@ -317,7 +321,8 @@ echo "Active Threads           : ${THREAD_INFO:-None}"
 if [ -n "$WARN_MSG" ]; then
     echo "[ALERTS] : $WARN_MSG"
 fi
-if [ "$IS_DEADLOCK" -eq 1 ]; then
+# -eq 1 을 -ge 1 로 변경하여 화면에는 데드락 동안 지속 표시되도록 보완
+if [ "$IS_DEADLOCK" -ge 1 ]; then
     echo "[CRITICAL] DEADLOCK DETECTED (CPU stuck at 0% for ${DEADLOCK_THRESHOLD}+ cycles)"
 fi
 echo "[INFO] Log appended securely: $LOG_FILE"
