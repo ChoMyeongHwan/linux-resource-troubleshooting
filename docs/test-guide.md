@@ -43,7 +43,7 @@ sudo chmod 750 /home/agent-admin/agent-app/bin/monitor.sh
 | --- | --- | --- |
 | `MEMORY_LIMIT` | `50` ~ `512` | 메모리 제한 설정 |
 | `CPU_MAX_OCCUPY` | `10` ~ `100` | CPU 최대 점유율 설정 (%) |
-| `MULTI_THREAD_ENABEL` | `true` / `false` ( 1 / 0, yes / no 허용) | 멀티스레드 활성화 여부 *(※ 변수명 철자 주의: ENABEL)* |
+| `MULTI_THREAD_ENABLE` | `true` / `false` ( 1 / 0, yes / no 허용) | 멀티스레드 활성화 여부 *(※ 변수명 철자 주의: ENABLE)* |
 
 ---
 
